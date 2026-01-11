@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit Tracker Pro</title>
+
+<style>
+:root{
+  --bg:#f4f6ff;
+  --card:#fff;
+  --text:#222;
+  --primary:#6c63ff;
+}
+body.dark{
+  --bg:#0f1220;
+  --card:#1e2238;
+  --text:#fff;
+}
+
+body{
+  margin:0;
+  background:var(--bg);
+  font-family:system-ui;
+  color:var(--text);
+}
+
+.app{
+  max-width:420px;
+  margin:auto;
+  padding:16px;
+}
+
+.header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.card{
+  background:var(--card);
+  border-radius:18px;
+  padding:14px;
+  margin-top:16px;
+  box-shadow:0 10px 25px rgba(0,0,0,.1);
+}
+
+.add{
+  display:flex;
+  gap:8px;
+}
+
+.add input{
+  flex:1;
+  padding:10px;
+  border-radius:12px;
+  border:none;
+}
+
+.add button{
+  width:48px;
+  border:none;
+  border-radius:12px;
+  background:var(--primary);
+  color:white;
+}
+
+.habit{
+  background:#f0f0f0;
+  padding:10px;
+  border-radius:12px;
+  margin-top:10px;
+}
+
+body.dark .habit{ background:#2a2f4d }
+
+.row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.streak{
+  font-size:12px;
+  padding:3px 7px;
+  border-radius:10px;
+  background:var(--primary);
+  color:white;
+}
+
+.calendar{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:5px;
+  margin-top:6px;
+}
+
+.day{
+  height:20px;
+  border-radius:5px;
+  background:#ddd;
+}
+
+.day.done{ background:var(--primary) }
+
+canvas{
+  width:100%;
+  height:180px;
+}
+
+button.small{
+  border:none;
+  background:#ddd;
+  border-radius:8px;
+  padding:4px 6px;
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<div class="header">
+  <h2>Habit Tracker</h2>
+  <span onclick="toggleDark()">🌙</span>
+</div>
+
+<!-- ADD HABIT -->
+<div class="card add">
+  <input id="habitName" placeholder="Habit name">
+  <input id="habitGoal" type="number" min="1" value="1" style="width:60px">
+  <button onclick="addHabit()">+</button>
+</div>
+
+<!-- HABITS -->
+<div class="card" id="habitList"></div>
+
+<!-- STATS DASHBOARD -->
+<div class="card" id="stats"></div>
+
+<!-- PIE CHART -->
+<div class="card">
+  <canvas id="pie"></canvas>
+</div>
+
+<!-- REMINDERS -->
+<div class="card">
+  <h4>🔔 Reminder</h4>
+  <input type="time" id="reminderTime">
+  <button onclick="saveReminder()">Save</button>
+  <p id="reminderText"></p>
+</div>
+
+<!-- EXPORT -->
+<div class="card">
+  <button onclick="exportData()">📤 Export Data</button>
+</div>
+
+</div>
+
+<script>
+const pie=document.getElementById("pie");
+const ctx=pie.getContext("2d");
+pie.width=350; pie.height=180;
+
+let habits=JSON.parse(localStorage.getItem("habits"))||[];
+let dark=localStorage.getItem("dark")==="1";
+let reminder=localStorage.getItem("reminder")||"";
+
+if(dark) document.body.classList.add("dark");
+if(reminder) reminderTime.value=reminder;
+
+function toggleDark(){
+  dark=!dark;
+  document.body.classList.toggle("dark");
+  localStorage.setItem("dark",dark?1:0);
+}
+
+function today(){
+  return new Date().toISOString().split("T")[0];
+}
+
+function addHabit(){
+  if(!habitName.value.trim())return;
+  habits.push({
+    id:Date.now(),
+    name:habitName.value,
+    goal:+habitGoal.value,
+    streak:0,
+    history:{}
+  });
+  habitName.value="";
+  save(); render();
+}
+
+function markDone(id){
+  const h=habits.find(x=>x.id===id);
+  const t=today();
+  h.history[t]=(h.history[t]||0)+1;
+  if(h.history[t]>=h.goal) h.streak++;
+  save(); render();
+}
+
+function editHabit(id){
+  const h=habits.find(x=>x.id===id);
+  const n=prompt("Habit name",h.name);
+  if(n) h.name=n;
+  const g=prompt("Daily goal",h.goal);
+  if(g) h.goal=+g;
+  save(); render();
+}
+
+function delHabit(id){
+  habits=habits.filter(h=>h.id!==id);
+  save(); render();
+}
+
+function render(){
+  habitList.innerHTML="";
+  habits.forEach(h=>{
+    const done=h.history[today()]||0;
+    habitList.innerHTML+=`\n    <div class="habit">\n      <div class="row">\n        <b>${h.name}</b>\n        <span class="streak">🔥 ${h.streak}</span>\n      </div>\n      <div class="row">\n        <small>${done} / ${h.goal} today</small>\n        <div>\n          <button class="small" onclick="markDone(${h.id})">✓</button>\n          <button class="small" onclick="editHabit(${h.id})">✏️</button>\n          <button class="small" onclick="delHabit(${h.id})">🗑</button>\n        </div>\n      </div>\n      <div class="calendar">${calendarHTML(h)}</div>\n    </div>`;
+  });
+  drawPie();
+  drawStats();
+}
+
+function calendarHTML(h){
+  let html="";
+  for(let i=13;i>=0;i--){
+    const d=new Date(Date.now()-i*86400000).toISOString().split("T")[0];
+    html+=`<div class="day ${h.history[d]>=h.goal?'done':''}"></div>`;
+  }
+  return html;
+}
+
+function drawPie(){
+  ctx.clearRect(0,0,pie.width,pie.height);
+  let done=0, total=7;
+  for(let i=0;i<7;i++){
+    const d=new Date(Date.now()-i*86400000).toISOString().split("T")[0];
+    if(habits.some(h=>h.history[d]>=h.goal)) done++;
+  }
+  const angle=(done/total)*Math.PI*2;
+  ctx.beginPath();
+  ctx.moveTo(175,90);
+  ctx.fillStyle="#6c63ff";
+  ctx.arc(175,90,70,0,angle);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(175,90);
+  ctx.fillStyle="#ddd";
+  ctx.arc(175,90,70,angle,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="#000";
+  ctx.fillText(Math.round((done/total)*100)+"%",160,95);
+}
+
+function drawStats(){
+  let todayDone=habits.filter(h=>h.history[today()]>=h.goal).length;
+  let best=Math.max(...habits.map(h=>h.streak),0);
+  stats.innerHTML=`\n    <b>📊 Stats</b><br>\n    Habits: ${habits.length}<br>\n    Completed today: ${todayDone}<br>\n    Best streak: ${best}\n  `;
+}
+
+function saveReminder(){
+  reminder=reminderTime.value;
+  localStorage.setItem("reminder",reminder);
+  reminderText.innerText="Reminder set at "+reminder;
+}
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(habits,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="habits.json";
+  a.click();
+}
+
+function save(){
+  localStorage.setItem("habits",JSON.stringify(habits));
+}
+
+render();
+</script>
+</body>
+</html>
