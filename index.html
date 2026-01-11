@@ -219,7 +219,7 @@ function render(){
   habitList.innerHTML="";
   habits.forEach(h=>{
     const done=h.history[today()]||0;
-    habitList.innerHTML+=`\n    <div class="habit">\n      <div class="row">\n        <b>${h.name}</b>\n        <span class="streak">🔥 ${h.streak}</span>\n      </div>\n      <div class="row">\n        <small>${done} / ${h.goal} today</small>\n        <div>\n          <button class="small" onclick="markDone(${h.id})">✓</button>\n          <button class="small" onclick="editHabit(${h.id})">✏️</button>\n          <button class="small" onclick="delHabit(${h.id})">🗑</button>\n        </div>\n      </div>\n      <div class="calendar">${calendarHTML(h)}</div>\n    </div>`;
+    habitList.innerHTML+=`\n    <div class="habit">\n      <div class="row">\n        <b>${h.name}</b>\n        <span class="streak">🔥 ${h.streak}</span>\n      </div>\n      <div class="row">\n   [...]
   });
   drawPie();
   drawStats();
